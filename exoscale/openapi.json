@@ -1771,6 +1771,10 @@
           "labels": {
             "$ref": "#/components/schemas/labels"
           },
+          "ipv6-block": {
+            "type": "string",
+            "description": "[BETA] Subnet ipv6 CIDR, empty string if the subnet has no IPv6 block"
+          },
           "name": {
             "type": "string",
             "maxLength": 255,
@@ -1778,15 +1782,16 @@
           },
           "ipv4-block": {
             "type": "string",
-            "description": "Subnet ipv4 CIDR"
+            "description": "Subnet ipv4 CIDR, empty string if the subnet has no IPv4 block"
           },
           "addressfamily": {
             "type": "string",
             "enum": [
               "dual",
-              "inet4"
+              "inet4",
+              "inet6"
             ],
-            "description": "Whether the subnet support IPv4 and/or IPv6"
+            "description": "Whether the subnet supports IPv4 and/or IPv6. `inet6` and `dual` are in private beta"
           },
           "address-space": {
             "type": "string",
@@ -1810,7 +1815,12 @@
                 "ipv4": {
                   "type": "string",
                   "format": "ipv4",
-                  "description": "The ipv4 associated with the instance in this subnet"
+                  "description": "The ipv4 associated with the instance in this subnet, empty string if the subnet has no IPv4 block"
+                },
+                "ipv6": {
+                  "type": "string",
+                  "format": "ipv6",
+                  "description": "[BETA] The ipv6 associated with the instance in this subnet, empty string if the subnet has no IPv6 block"
                 }
               },
               "description": "Subnet attachments"
@@ -3141,30 +3151,34 @@
       "list-subnet-entry": {
         "type": "object",
         "properties": {
-          "id": {
+          "description": {
             "type": "string",
-            "format": "uuid"
+            "maxLength": 4096
+          },
+          "labels": {
+            "$ref": "#/components/schemas/labels"
+          },
+          "ipv6-block": {
+            "type": "string",
+            "description": "[BETA] Subnet ipv6 CIDR, empty string if the subnet has no IPv6 block"
           },
           "name": {
             "type": "string",
             "maxLength": 255,
             "minLength": 1
           },
-          "description": {
+          "ipv4-block": {
             "type": "string",
-            "maxLength": 4096
-          },
-          "created-at": {
-            "type": "string",
-            "format": "date-time"
+            "description": "Subnet ipv4 CIDR, empty string if the subnet has no IPv4 block"
           },
           "addressfamily": {
             "type": "string",
             "enum": [
               "dual",
-              "inet4"
+              "inet4",
+              "inet6"
             ],
-            "description": "Whether the subnet supports IPv4 and/or IPv6"
+            "description": "Whether the subnet supports IPv4 and/or IPv6. `inet6` and `dual` are in private beta"
           },
           "address-space": {
             "type": "string",
@@ -3173,12 +3187,13 @@
             ],
             "description": "Whether the subnet is private or public"
           },
-          "ipv4-block": {
+          "id": {
             "type": "string",
-            "description": "Subnet ipv4 CIDR"
+            "format": "uuid"
           },
-          "labels": {
-            "$ref": "#/components/schemas/labels"
+          "created-at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "description": "Subnet"
@@ -9809,7 +9824,12 @@
                     "ipv4": {
                       "type": "string",
                       "format": "ipv4",
-                      "description": "Instance Subnet ipv4 address"
+                      "description": "Instance Subnet ipv4 address, empty string if the subnet has no IPv4 block"
+                    },
+                    "ipv6": {
+                      "type": "string",
+                      "format": "ipv6",
+                      "description": "[BETA] Instance Subnet ipv6 address, empty string if the subnet has no IPv6 block"
                     }
                   },
                   "description": "VPC subnet"
@@ -18126,7 +18146,12 @@
                   "ipv4": {
                     "type": "string",
                     "format": "ipv4",
-                    "description": "An optional IPv4 address assign to the instance"
+                    "description": "An optional IPv4 address to assign to the instance"
+                  },
+                  "ipv6": {
+                    "type": "string",
+                    "format": "ipv6",
+                    "description": "[BETA] An optional IPv6 address to assign to the instance"
                   }
                 },
                 "required": [
@@ -22967,7 +22992,7 @@
             }
           }
         },
-        "description": "",
+        "description": "Create a Subnet in a VPC. Only the `inet4` address family is generally available. The `inet6` and `dual` address families (and the `ipv6-block` field) are in private beta.",
         "parameters": [
           {
             "in": "path",
@@ -23003,9 +23028,11 @@
                   "addressfamily": {
                     "type": "string",
                     "enum": [
-                      "inet4"
+                      "dual",
+                      "inet4",
+                      "inet6"
                     ],
-                    "description": "Whether the subnet supports IPv4 and/or IPv6"
+                    "description": "Whether the subnet supports IPv4 and/or IPv6. Only `inet4` is generally available; `inet6` and `dual` are in private beta"
                   },
                   "address-space": {
                     "type": "string",
@@ -23016,7 +23043,11 @@
                   },
                   "ipv4-block": {
                     "type": "string",
-                    "description": "Subnet ipv4 CIDR. Must not overlap with other CIDRs of this VPC"
+                    "description": "Subnet ipv4 CIDR. Required for inet4 and dual subnets. Must be in a private range (RFC 1918) and must not overlap with other CIDRs of this VPC"
+                  },
+                  "ipv6-block": {
+                    "type": "string",
+                    "description": "[BETA] Subnet ipv6 CIDR. Required for inet6 and dual subnets. Must be within fd00::/8 (RFC 4193), with a prefix length of at most 64, and must not overlap with other CIDRs of this VPC"
                   }
                 },
                 "required": [
@@ -34810,6 +34841,11 @@
                               "type": "string",
                               "format": "ipv4",
                               "description": "Instance IPv4. Random one if unset"
+                            },
+                            "ipv6": {
+                              "type": "string",
+                              "format": "ipv6",
+                              "description": "[BETA] Instance IPv6. Random one if unset"
                             }
                           },
                           "required": [

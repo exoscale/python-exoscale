@@ -1104,6 +1104,46 @@
             "title": "leader_eligibility",
             "type": "boolean"
           },
+          "retriable_errors_silenced": {
+            "description": "If enabled, kafka errors which can be retried or custom errors specified for the service will not be raised, instead, a warning log is emitted. This will denoise issue tracking systems, i.e. sentry. Defaults to `true`.",
+            "example": true,
+            "title": "retriable_errors_silenced",
+            "type": "boolean"
+          },
+          "sasl_oauthbearer_authentication_enabled": {
+            "description": "If enabled, the Schema Registry validates OAuth 2.0/OIDC JWT bearer tokens. Requires `sasl_oauthbearer_jwks_endpoint_url`, `sasl_oauthbearer_expected_issuer`, and `sasl_oauthbearer_expected_audience` under `kafka`. Defaults to `false`.",
+            "example": true,
+            "title": "Enable OIDC authentication for Schema Registry",
+            "type": "boolean"
+          },
+          "sasl_oauthbearer_authorization_enabled": {
+            "description": "If enabled, the Schema Registry enforces role-based authorization using the JWT roles claim. It also enables `sasl_oauthbearer_authentication_enabled` if it isn't already enabled. Authorization requires authentication. Defaults to `false`.",
+            "example": true,
+            "title": "Enable OIDC authorization for Schema Registry",
+            "type": "boolean"
+          },
+          "sasl_oauthbearer_method_roles": {
+            "description": "Maps HTTP methods to allowed roles. Use a JSON object with `GET`, `POST`, `PUT`, and `DELETE` keys mapped to arrays of roles. Role names use the `karapace.` prefix. Example: `{\"GET\": [\"karapace.schema:read\"], \"POST\": [], \"PUT\": [], \"DELETE\": []}`.",
+            "example": "{\"GET\":[\"karapace.schema:read\"],\"POST\":[],\"PUT\":[],\"DELETE\":[]}",
+            "maxLength": 4096,
+            "pattern": "^\\s*(?=.*\"GET\":\\s*\\[[^\\]]*\\])(?=.*\"POST\":\\s*\\[[^\\]]*\\])(?=.*\"PUT\":\\s*\\[[^\\]]*\\])(?=.*\"DELETE\":\\s*\\[[^\\]]*\\])\\{\\s*(?:\"(?:GET|POST|PUT|DELETE)\":\\s*\\[[^\\]]*\\]\\s*,?\\s*){4}\\}\\s*$",
+            "title": "sasl.oauthbearer.method.roles",
+            "type": "string"
+          },
+          "sasl_oauthbearer_roles_claim_path": {
+            "description": "The JSON path the Schema Registry uses to find the roles claim in the JWT. Defaults to `resource_access.karapace.roles`.",
+            "example": "resource_access.karapace.roles",
+            "maxLength": 128,
+            "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+            "title": "sasl.oauthbearer.roles.claim.path",
+            "type": "string"
+          },
+          "schema_reader_strict_mode": {
+            "description": "If enabled, causes the Karapace schema-registry service to shutdown when there are invalid schema records in the `_schemas` topic. Defaults to `false`.",
+            "example": false,
+            "title": "schema_reader_strict_mode",
+            "type": "boolean"
+          },
           "topic_name": {
             "description": "The durable single partition topic that acts as the durable log for the data. This topic must be compacted to avoid losing data due to retention policy. Please note that changing this configuration in an existing Schema Registry / Karapace setup leads to previous schemas being inaccessible, data encoded with them potentially unreadable and schema ID sequence put out of order. It's only possible to do the switch while Schema Registry / Karapace is disabled. Defaults to `_schemas`.",
             "example": "_schemas",
@@ -2699,6 +2739,13 @@
             "title": "The interval at which to try committing offsets for tasks",
             "type": "integer"
           },
+          "prefer_ipv6_address_enable": {
+            "description": "When enabled, connectors will automatically resolve IPv6 addresses from external server names configured with dual-stack.",
+            "example": true,
+            "title": "Let connectors prefer IPv6 addresses from dual-stack external servers.",
+            "type": "boolean",
+            "default": false
+          },
           "scheduled_rebalance_max_delay_ms": {
             "description": "The maximum delay that is scheduled in order to wait for the return of one or more departed workers before rebalancing and reassigning their connectors and tasks to the group. During this period the connectors and tasks of the departed workers remain unassigned. Defaults to 5 minutes.",
             "example": 300000,
@@ -3700,12 +3747,31 @@
       "json-schema-kafka": {
         "additionalProperties": false,
         "properties": {
+          "group_share_max_groups": {
+            "description": "The maximum number of share groups allowed on the broker.",
+            "title": "group.share.max.groups",
+            "type": "integer"
+          },
           "sasl_oauthbearer_expected_audience": {
             "description": "The (optional) comma-delimited setting for the broker to use to verify that the JWT was issued for one of the expected audiences.",
             "maxLength": 128,
             "pattern": "^[^\\r\\n]*$",
             "title": "sasl.oauthbearer.expected.audience",
             "type": "string"
+          },
+          "log_message_timestamp_before_max_ms": {
+            "description": "The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message. If message.timestamp.type=CreateTime, a message will be rejected if the difference in timestamp exceeds this threshold. Applies only for messages with timestamps earlier than the broker's timestamp. (Default: 9223372036854775807 (Long.MAX_VALUE))",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "log.message.timestamp.before.max.ms",
+            "type": "integer"
+          },
+          "log_message_timestamp_after_max_ms": {
+            "description": "The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message. If message.timestamp.type=CreateTime, a message will be rejected if the difference in timestamp exceeds this threshold. Applies only for messages with timestamps later than the broker's timestamp. (Default: 9223372036854775807 (Long.MAX_VALUE))",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "log.message.timestamp.after.max.ms",
+            "type": "integer"
           },
           "group_max_session_timeout_ms": {
             "description": "The maximum allowed session timeout for registered consumers. Longer timeouts give consumers more time to process messages in between heartbeats at the cost of a longer time to detect failures.",
@@ -3728,6 +3794,13 @@
             "maxLength": 2048,
             "title": "sasl.oauthbearer.jwks.endpoint.url",
             "type": "string"
+          },
+          "include_denials": {
+            "description": "Whether to include denied authorization attempts in the audit log.",
+            "example": false,
+            "title": "Include log denials",
+            "type": "boolean",
+            "default": false
           },
           "max_connections_per_ip": {
             "description": "The maximum number of connections allowed from each ip address (defaults to 2147483647).",
@@ -3765,11 +3838,38 @@
             "title": "log.index.interval.bytes",
             "type": "integer"
           },
+          "group_consumer_heartbeat_interval_ms": {
+            "description": "The heartbeat interval given to the members of a consumer group using the consumer rebalance protocol. Must be between group.consumer.min.heartbeat.interval.ms and group.consumer.max.heartbeat.interval.ms, and lower than group.consumer.session.timeout.ms. (Default: 5000 ms (5 seconds)) Requires Kafka 4.0 or later.",
+            "example": 5000,
+            "maximum": 1800000,
+            "minimum": 500,
+            "title": "group.consumer.heartbeat.interval.ms",
+            "type": "integer"
+          },
+          "record_type": {
+            "description": "user_operations records individual Kafka API calls (produce, fetch, etc.). user_activity records higher-level user actions.",
+            "enum": [
+              "user_activity",
+              "user_operations"
+            ],
+            "example": "user_operations",
+            "title": "Audit log type",
+            "type": "string",
+            "default": "user_operations"
+          },
           "replica_fetch_max_bytes": {
             "description": "The number of bytes of messages to attempt to fetch for each partition (defaults to 1048576). This is not an absolute maximum, if the first record batch in the first non-empty partition of the fetch is larger than this value, the record batch will still be returned to ensure that progress can be made.",
             "maximum": 104857600,
             "minimum": 1048576,
             "title": "replica.fetch.max.bytes",
+            "type": "integer"
+          },
+          "group_consumer_min_session_timeout_ms": {
+            "description": "The minimum session timeout allowed for consumer group members using the consumer rebalance protocol. Must not be greater than group.consumer.max.session.timeout.ms. (Default: 45000 ms (45 seconds)) Requires Kafka 4.0 or later.",
+            "example": 45000,
+            "maximum": 1800000,
+            "minimum": 1000,
+            "title": "group.consumer.min.session.timeout.ms",
             "type": "integer"
           },
           "num_partitions": {
@@ -3803,6 +3903,23 @@
             "title": "log.message.timestamp.type",
             "type": "string"
           },
+          "group_share_delivery_count_limit": {
+            "description": "The maximum delivery attempts for a share-group record.",
+            "example": 5,
+            "maximum": 10,
+            "minimum": 2,
+            "title": "group.share.delivery.count.limit",
+            "type": "integer"
+          },
+          "aggregation_period_sec": {
+            "description": "Aggregation period in seconds over which audit log entries are batched before being emitted.",
+            "example": 300,
+            "maximum": 1800,
+            "minimum": 1,
+            "title": "Aggregation period in seconds",
+            "type": "integer",
+            "default": 300
+          },
           "connections_max_idle_ms": {
             "description": "Idle connections timeout: the server socket processor threads close the connections that idle for longer than this.",
             "example": 540000,
@@ -3816,6 +3933,14 @@
             "maximum": 9223372036854775807,
             "minimum": 0,
             "title": "log.flush.interval.ms",
+            "type": "integer"
+          },
+          "group_consumer_session_timeout_ms": {
+            "description": "The timeout used to detect consumer group member failures when using the consumer rebalance protocol. Must be between group.consumer.min.session.timeout.ms and group.consumer.max.session.timeout.ms. (Default: 45000 ms (45 seconds)) Requires Kafka 4.0 or later.",
+            "example": 45000,
+            "maximum": 1800000,
+            "minimum": 1000,
+            "title": "group.consumer.session.timeout.ms",
             "type": "integer"
           },
           "log_preallocate": {
@@ -3838,6 +3963,28 @@
             "maximum": 100001200,
             "minimum": 0,
             "title": "message.max.bytes",
+            "type": "integer"
+          },
+          "group_share_partition_max_record_locks": {
+            "description": "The maximum number of record locks allowed per share group partition.",
+            "example": 2000,
+            "maximum": 10000,
+            "minimum": 100,
+            "title": "group.share.partition.max.record.locks",
+            "type": "integer"
+          },
+          "group_share_min_session_timeout_ms": {
+            "description": "The minimum session timeout allowed for share group members.",
+            "example": 45000,
+            "title": "group.share.min.session.timeout.ms",
+            "type": "integer"
+          },
+          "group_share_max_size": {
+            "description": "The maximum number of members allowed in a share group.",
+            "example": 200,
+            "maximum": 1000,
+            "minimum": 10,
+            "title": "group.share.max.size",
             "type": "integer"
           },
           "group_initial_rebalance_delay_ms": {
@@ -3870,11 +4017,31 @@
             "title": "transaction.remove.expired.transaction.cleanup.interval.ms",
             "type": "integer"
           },
+          "sasl_oauthbearer_allow_unverified_issuer": {
+            "description": "Accept tokens whatever their issuer when sasl_oauthbearer_expected_issuer is not set. Either this or sasl_oauthbearer_expected_issuer is required when sasl_oauthbearer_jwks_endpoint_url is set. Apache Kafka only has this option from version 4.4: before that, the issuer is not verified unless sasl_oauthbearer_expected_issuer is set (Default: false).",
+            "example": true,
+            "title": "sasl.oauthbearer.allow.unverified.issuer",
+            "type": "boolean"
+          },
           "transaction_partition_verification_enable": {
             "description": "Enable verification that checks that the partition has been added to the transaction before writing transactional records to the partition",
             "example": true,
             "title": "transaction.partition.verification.enable",
             "type": "boolean"
+          },
+          "group_share_heartbeat_interval_ms": {
+            "description": "The heartbeat interval used by share group members.",
+            "example": 5000,
+            "title": "group.share.heartbeat.interval.ms",
+            "type": "integer"
+          },
+          "group_consumer_max_session_timeout_ms": {
+            "description": "The maximum session timeout allowed for consumer group members using the consumer rebalance protocol. Must not be less than group.consumer.min.session.timeout.ms. (Default: 60000 ms (60 seconds)) Requires Kafka 4.0 or later.",
+            "example": 60000,
+            "maximum": 1800000,
+            "minimum": 1000,
+            "title": "group.consumer.max.session.timeout.ms",
+            "type": "integer"
           },
           "default_replication_factor": {
             "description": "Replication factor for autocreated topics",
@@ -3890,11 +4057,25 @@
             "title": "log.roll.ms",
             "type": "integer"
           },
+          "group_share_record_lock_duration_ms": {
+            "description": "The duration for which a fetched share-group record is locked.",
+            "example": 30000,
+            "maximum": 3600000,
+            "minimum": 1000,
+            "title": "group.share.record.lock.duration.ms",
+            "type": "integer"
+          },
           "producer_purgatory_purge_interval_requests": {
             "description": "The purge interval (in number of requests) of the producer request purgatory(defaults to 1000).",
             "maximum": 10000,
             "minimum": 10,
             "title": "producer.purgatory.purge.interval.requests",
+            "type": "integer"
+          },
+          "group_share_max_heartbeat_interval_ms": {
+            "description": "The maximum heartbeat interval allowed for share group members.",
+            "example": 15000,
+            "title": "group.share.max.heartbeat.interval.ms",
             "type": "integer"
           },
           "log_retention_bytes": {
@@ -3912,6 +4093,23 @@
             "title": "min.insync.replicas",
             "type": "integer"
           },
+          "group_by": {
+            "description": "Group audit log entries by user or by user and IP address. Only valid when record_type is user_operations.",
+            "enum": [
+              "user",
+              "user_and_ip"
+            ],
+            "example": "user",
+            "title": "Group by",
+            "type": "string",
+            "default": "user_and_ip"
+          },
+          "group_share_min_heartbeat_interval_ms": {
+            "description": "The minimum heartbeat interval allowed for share group members.",
+            "example": 5000,
+            "title": "group.share.min.heartbeat.interval.ms",
+            "type": "integer"
+          },
           "compression_type": {
             "description": "Specify the final compression type for a given topic. This configuration accepts the standard compression codecs ('gzip', 'snappy', 'lz4', 'zstd'). It additionally accepts 'uncompressed' which is equivalent to no compression; and 'producer' which means retain the original compression codec set by the producer.",
             "enum": [
@@ -3924,6 +4122,20 @@
             ],
             "title": "compression.type",
             "type": "string"
+          },
+          "group_consumer_max_heartbeat_interval_ms": {
+            "description": "The maximum heartbeat interval allowed for consumer group members using the consumer rebalance protocol. Must not be less than group.consumer.min.heartbeat.interval.ms. (Default: 15000 ms (15 seconds)) Requires Kafka 4.0 or later.",
+            "example": 15000,
+            "maximum": 1800000,
+            "minimum": 500,
+            "title": "group.consumer.max.heartbeat.interval.ms",
+            "type": "integer"
+          },
+          "group_share_session_timeout_ms": {
+            "description": "The timeout used to detect share group member failures.",
+            "example": 45000,
+            "title": "group.share.session.timeout.ms",
+            "type": "integer"
           },
           "log_message_timestamp_difference_max_ms": {
             "description": "The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message",
@@ -3960,12 +4172,39 @@
             "title": "max.incremental.fetch.session.cache.slots",
             "type": "integer"
           },
+          "group_share_max_session_timeout_ms": {
+            "description": "The maximum session timeout allowed for share group members.",
+            "example": 60000,
+            "title": "group.share.max.session.timeout.ms",
+            "type": "integer"
+          },
           "log_retention_hours": {
             "description": "The number of hours to keep a log file before deleting it",
             "maximum": 2147483647,
             "minimum": -1,
             "title": "log.retention.hours",
             "type": "integer"
+          },
+          "sasl_oauthbearer_allow_unverified_audience": {
+            "description": "Accept tokens whatever their audience when sasl_oauthbearer_expected_audience is not set. Either this or sasl_oauthbearer_expected_audience is required when sasl_oauthbearer_jwks_endpoint_url is set. Apache Kafka only has this option from version 4.4: before that, the audience is not verified unless sasl_oauthbearer_expected_audience is set (Default: false).",
+            "example": true,
+            "title": "sasl.oauthbearer.allow.unverified.audience",
+            "type": "boolean"
+          },
+          "group_coordinator_rebalance_protocols": {
+            "description": "The enabled consumer group rebalance protocols. Use consumer, classic, share, streams to enable Kafka share groups.",
+            "enum": [
+              "classic",
+              "classic,consumer",
+              "classic,consumer,share",
+              "classic,consumer,share,streams",
+              "classic,consumer,streams",
+              "classic,share",
+              "classic,streams"
+            ],
+            "example": "classic,consumer,streams",
+            "title": "group.coordinator.rebalance.protocols",
+            "type": "string"
           },
           "group_min_session_timeout_ms": {
             "description": "The minimum allowed session timeout for registered consumers. Longer timeouts give consumers more time to process messages in between heartbeats at the cost of a longer time to detect failures.",
@@ -3980,6 +4219,18 @@
             "maximum": 209715200,
             "minimum": 10485760,
             "title": "socket.request.max.bytes",
+            "type": "integer"
+          },
+          "group_share_max_record_lock_duration_ms": {
+            "description": "The maximum record lock duration allowed for share groups.",
+            "example": 60000,
+            "title": "group.share.max.record.lock.duration.ms",
+            "type": "integer"
+          },
+          "group_share_min_record_lock_duration_ms": {
+            "description": "The minimum record lock duration allowed for share groups.",
+            "example": 15000,
+            "title": "group.share.min.record.lock.duration.ms",
             "type": "integer"
           },
           "log_segment_bytes": {
@@ -4049,6 +4300,14 @@
             "maximum": 9223372036854775807,
             "minimum": -1,
             "title": "log.retention.ms",
+            "type": "integer"
+          },
+          "group_consumer_min_heartbeat_interval_ms": {
+            "description": "The minimum heartbeat interval allowed for consumer group members using the consumer rebalance protocol. Must not be greater than group.consumer.max.heartbeat.interval.ms. (Default: 5000 ms (5 seconds)) Requires Kafka 4.0 or later.",
+            "example": 5000,
+            "maximum": 1800000,
+            "minimum": 500,
+            "title": "group.consumer.min.heartbeat.interval.ms",
             "type": "integer"
           }
         },
@@ -10142,6 +10401,14 @@
             ],
             "title": "producer.acks",
             "type": "string"
+          },
+          "consumer_idle_disconnect_timeout": {
+            "description": "Specifies the maximum duration (in seconds) a client can remain idle before it is deleted. If a consumer is inactive, it will exit the consumer group, and its state will be discarded. A value of 0 (default) indicates that the consumer will not be disconnected automatically due to inactivity.",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "title": "consumer.idle.disconnect.timeout",
+            "type": "integer",
+            "default": 0
           },
           "consumer_request_max_bytes": {
             "default": 67108864,

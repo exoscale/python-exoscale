@@ -3795,13 +3795,6 @@
             "title": "sasl.oauthbearer.jwks.endpoint.url",
             "type": "string"
           },
-          "include_denials": {
-            "description": "Whether to include denied authorization attempts in the audit log.",
-            "example": false,
-            "title": "Include log denials",
-            "type": "boolean",
-            "default": false
-          },
           "max_connections_per_ip": {
             "description": "The maximum number of connections allowed from each ip address (defaults to 2147483647).",
             "maximum": 2147483647,
@@ -3845,17 +3838,6 @@
             "minimum": 500,
             "title": "group.consumer.heartbeat.interval.ms",
             "type": "integer"
-          },
-          "record_type": {
-            "description": "user_operations records individual Kafka API calls (produce, fetch, etc.). user_activity records higher-level user actions.",
-            "enum": [
-              "user_activity",
-              "user_operations"
-            ],
-            "example": "user_operations",
-            "title": "Audit log type",
-            "type": "string",
-            "default": "user_operations"
           },
           "replica_fetch_max_bytes": {
             "description": "The number of bytes of messages to attempt to fetch for each partition (defaults to 1048576). This is not an absolute maximum, if the first record batch in the first non-empty partition of the fetch is larger than this value, the record batch will still be returned to ensure that progress can be made.",
@@ -3910,15 +3892,6 @@
             "minimum": 2,
             "title": "group.share.delivery.count.limit",
             "type": "integer"
-          },
-          "aggregation_period_sec": {
-            "description": "Aggregation period in seconds over which audit log entries are batched before being emitted.",
-            "example": 300,
-            "maximum": 1800,
-            "minimum": 1,
-            "title": "Aggregation period in seconds",
-            "type": "integer",
-            "default": 300
           },
           "connections_max_idle_ms": {
             "description": "Idle connections timeout: the server socket processor threads close the connections that idle for longer than this.",
@@ -4093,22 +4066,57 @@
             "title": "min.insync.replicas",
             "type": "integer"
           },
-          "group_by": {
-            "description": "Group audit log entries by user or by user and IP address. Only valid when record_type is user_operations.",
-            "enum": [
-              "user",
-              "user_and_ip"
-            ],
-            "example": "user",
-            "title": "Group by",
-            "type": "string",
-            "default": "user_and_ip"
-          },
           "group_share_min_heartbeat_interval_ms": {
             "description": "The minimum heartbeat interval allowed for share group members.",
             "example": 5000,
             "title": "group.share.min.heartbeat.interval.ms",
             "type": "integer"
+          },
+          "audit_log": {
+            "description": "Enable Kafka audit logging by providing this object. Removing it disables the feature. Enabling, updating, or disabling audit logging causes a rolling restart of all Kafka brokers.",
+            "title": "Kafka audit logging configuration",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "record_type": {
+                "description": "user_operations records individual Kafka API calls (produce, fetch, etc.). user_activity records higher-level user actions.",
+                "enum": [
+                  "user_activity",
+                  "user_operations"
+                ],
+                "example": "user_operations",
+                "title": "Audit log type",
+                "type": "string",
+                "default": "user_operations"
+              },
+              "aggregation_period_sec": {
+                "description": "Aggregation period in seconds over which audit log entries are batched before being emitted.",
+                "example": 300,
+                "maximum": 1800,
+                "minimum": 1,
+                "title": "Aggregation period in seconds",
+                "type": "integer",
+                "default": 300
+              },
+              "include_denials": {
+                "description": "Whether to include denied authorization attempts in the audit log.",
+                "example": false,
+                "title": "Include log denials",
+                "type": "boolean",
+                "default": false
+              },
+              "group_by": {
+                "description": "Group audit log entries by user or by user and IP address. Only valid when record_type is user_operations.",
+                "enum": [
+                  "user",
+                  "user_and_ip"
+                ],
+                "example": "user",
+                "title": "Group by",
+                "type": "string",
+                "default": "user_and_ip"
+              }
+            }
           },
           "compression_type": {
             "description": "Specify the final compression type for a given topic. This configuration accepts the standard compression codecs ('gzip', 'snappy', 'lz4', 'zstd'). It additionally accepts 'uncompressed' which is equivalent to no compression; and 'producer' which means retain the original compression codec set by the producer.",

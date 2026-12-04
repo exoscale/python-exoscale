@@ -179,15 +179,19 @@ class BaseClient:
             # TODO validate
             json["json"] = body
 
-        # list-zones returns public data but the server enforces IAM role policies
-        # on authenticated requests — restricted keys (e.g. DBaaS-only) get 403.
-        # Send the request without credentials so it always succeeds.
-        if operation_id == "list-zones":
+        response = self.http_client.request(
+            method=op["verb"].upper(), url=url, params=query_params, **json
+        )
+
+        # Operations marked with an empty security requirement in the OpenAPI
+        # spec are also available without credentials: when the API rejects
+        # the credentials (HTTP 401 or 403), retry the request once without
+        # them.
+        if op["operation"].get("security") == [] and response.status_code in (
+            401,
+            403,
+        ):
             response = requests.request(
-                method=op["verb"].upper(), url=url, params=query_params, **json
-            )
-        else:
-            response = self.http_client.request(
                 method=op["verb"].upper(), url=url, params=query_params, **json
             )
 

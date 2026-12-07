@@ -37,7 +37,7 @@
       "x-icon": "exo-db-mysql"
     },
     {
-      "description": "[BETA] Operations for KMS External Key Store management.",
+      "description": "Operations for KMS External Key Store management.",
       "parent": "kms",
       "name": "key-store",
       "x-display-name": "External Key Store",
@@ -30497,9 +30497,9 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "maxLength": 255,
+                    "maxLength": 253,
                     "minLength": 1,
-                    "description": "Instance name"
+                    "description": "Instance name, used as the hostname (RFC 1123)"
                   },
                   "user-data": {
                     "type": "string",
@@ -34983,9 +34983,9 @@
                   },
                   "name": {
                     "type": "string",
-                    "maxLength": 255,
+                    "maxLength": 253,
                     "minLength": 1,
-                    "description": "Instance name"
+                    "description": "Instance name, used as the hostname (RFC 1123)"
                   },
                   "instance-type": {
                     "$ref": "#/components/schemas/instance-type-ref",

@@ -1,6 +1,7 @@
 import json
 
-from unittest.mock import patch
+import requests
+from unittest.mock import MagicMock, patch
 
 from exoscale.api.exceptions import (
     ExoscaleAPIAuthException,
@@ -204,6 +205,57 @@ def test_non_anonymous_operation_does_not_retry_on_credentials_rejected(
     assert _authenticity(requests_mock.request_history[0])
 
 
+def test_request_timeout_forwarded():
+    client = Client(
+        key="EXOtest", secret="sdsd", url="http://localhost:8000/v2", timeout=5
+    )
+
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"zones": []}
+    with patch(
+        "requests.Session.request", return_value=response
+    ) as session_request:
+        client.list_zones()
+        assert session_request.call_args.kwargs["timeout"] == 5
+
+        client.list_instances()
+        assert session_request.call_args.kwargs["timeout"] == 5
+
+
+def test_request_timeout_default_none():
+    client = Client(key="EXOtest", secret="sdsd")
+    assert client.timeout is None
+
+    response = MagicMock(status_code=200)
+    response.json.return_value = []
+    with patch(
+        "requests.Session.request", return_value=response
+    ) as session_request:
+        client.list_zones()
+        assert session_request.call_args.kwargs["timeout"] is None
+
+        client.list_instances()
+        assert session_request.call_args.kwargs["timeout"] is None
+
+
+def test_anonymous_retry_respects_timeout():
+    client = Client(
+        key="EXOtest", secret="sdsd", url="http://localhost:8000/v2", timeout=5
+    )
+    rejected = MagicMock(status_code=401)
+    rejected.text = "unauthorized"
+    ok = MagicMock(status_code=200)
+    ok.json.return_value = {"zones": []}
+    with patch(
+        "requests.Session.request", side_effect=[rejected, ok]
+    ) as session_request:
+        client.list_zones()
+        assert len(session_request.call_args_list) == 2
+        # signed request and anonymous retry both use the timeout
+        assert session_request.call_args_list[0].kwargs["timeout"] == 5
+        assert session_request.call_args_list[1].kwargs["timeout"] == 5
+
+
 def test_wait_interval():
     assert _poll_interval(25) == 3
     assert 3 < _poll_interval(33) < 4
@@ -315,6 +367,111 @@ def test_wait_time_poll_errors(requests_mock):
             raise AssertionError("Exception not raised")
         assert len(time.call_args_list) == 1
         assert len(sleep.call_args_list) == 4
+
+
+def test_wait_time_request_timeout():
+    with (
+        patch(
+            "exoscale.api.v2.Client.get_operation",
+            MagicMock(
+                side_effect=requests.exceptions.ReadTimeout("timed out")
+            ),
+        ),
+        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7")
+        except ExoscaleAPIServerException as e:
+            assert "Request timeout while polling operation" in str(e)
+        else:
+            raise AssertionError("Exception not raised")
+        assert len(sleep.call_args_list) == 4
+
+
+def test_wait_time_request_error():
+    with (
+        patch(
+            "exoscale.api.v2.Client.get_operation",
+            MagicMock(
+                side_effect=requests.exceptions.ConnectionError("conn fail")
+            ),
+        ),
+        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7")
+        except ExoscaleAPIServerException as e:
+            assert "Request error while polling operation" in str(e)
+        else:
+            raise AssertionError("Exception not raised")
+        assert len(sleep.call_args_list) == 4
+
+
+def test_wait_time_mixed_poll_errors_share_counter():
+    server_error = ExoscaleAPIServerException("Server error 503: boom")
+    timeout_error = requests.exceptions.ReadTimeout("timed out")
+    with (
+        patch(
+            "exoscale.api.v2.Client.get_operation",
+            MagicMock(
+                side_effect=[
+                    server_error,
+                    timeout_error,
+                    server_error,
+                    timeout_error,
+                    server_error,
+                ]
+            ),
+        ),
+        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7")
+        except ExoscaleAPIServerException as e:
+            # abort message reflects the last failing error type
+            assert "Server error while polling operation" in str(e)
+        else:
+            raise AssertionError("Exception not raised")
+        assert len(sleep.call_args_list) == 4
+
+
+def test_wait_recovers_from_transient_request_errors():
+    operation_result = {
+        "id": "4c5547c0-b870-11ef-83b3-0d8312b2c2d7",
+        "state": "success",
+        "reason": None,
+        "reference": {
+            "id": "97d7426f-8b25-4591-91d5-4a19e9a1d61a",
+            "link": "/v2/sks-cluster/97d7426f-8b25-4591-91d5-4a19e9a1d61a",
+            "command": "get-sks-cluster",
+        },
+    }
+    with (
+        patch(
+            "exoscale.api.v2.Client.get_operation",
+            MagicMock(
+                side_effect=[
+                    requests.exceptions.ConnectionError("conn fail"),
+                    requests.exceptions.ReadTimeout("timed out"),
+                    operation_result,
+                ]
+            ),
+        ),
+        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        result = client.wait(
+            operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7"
+        )
+        assert result["state"] == "success"
+        assert len(sleep.call_args_list) == 2
 
 
 def test_wait_time_failure(requests_mock):

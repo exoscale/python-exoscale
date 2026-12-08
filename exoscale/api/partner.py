@@ -30,6 +30,8 @@ class Client(BasePartnerClient):
         secret (str): Exoscale API secret
         url (str): Override endpoint URL (optional)
         zone (str): Exoscale zone (optional)
+        timeout (float or tuple): Timeout in seconds for each HTTP request
+        (optional). See the V2 ``Client`` for details.
 
     Example:
         >>> from exoscale.api.partner import Client
@@ -37,15 +39,17 @@ class Client(BasePartnerClient):
         >>> orgs = client.list_distributor_organizations()
     """
 
-    def __init__(self, key, secret, *args, url=None, **kwargs):
+    def __init__(self, key, secret, *args, url=None, timeout=None, **kwargs):
         # Initialize with Partner API endpoint
         partner_url = (
             url if url else "https://partner-api.exoscale.com/v1.alpha"
         )
-        super().__init__(*args, url=partner_url, **kwargs)
+        super().__init__(*args, url=partner_url, timeout=timeout, **kwargs)
 
         # Reuse the v2 client's authentication mechanism
-        v2_client = V2Client(key, secret, *args, url=url, **kwargs)
+        v2_client = V2Client(
+            key, secret, *args, url=url, timeout=timeout, **kwargs
+        )
 
         self.http_client = v2_client.http_client
         self.key = key

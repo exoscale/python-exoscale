@@ -80,7 +80,9 @@ def test_authentication():
     with patch("exoscale.api.partner.V2Client") as mock_v2:
         client = Client("key", "secret")
 
-        mock_v2.assert_called_once_with("key", "secret", url=None)
+        mock_v2.assert_called_once_with(
+            "key", "secret", url=None, timeout=None
+        )
 
         assert client.http_client == mock_v2.return_value.http_client
 

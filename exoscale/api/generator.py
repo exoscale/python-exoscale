@@ -125,7 +125,7 @@ class BaseClient:
     _by_operation = None
     client_class = requests.Session
 
-    def __init__(self, url=None, **kwargs):
+    def __init__(self, url=None, timeout=None, **kwargs):
         if url is None:
             server = self._api_spec["servers"][0]
             variables = {
@@ -148,6 +148,7 @@ class BaseClient:
             self.endpoint = url
 
         self.http_client = self.client_class()
+        self.timeout = timeout
 
     def __repr__(self):
         return f"<Client endpoint={self.endpoint}>"
@@ -181,7 +182,11 @@ class BaseClient:
             json["json"] = body
 
         response = self.http_client.request(
-            method=op["verb"].upper(), url=url, params=query_params, **json
+            method=op["verb"].upper(),
+            url=url,
+            params=query_params,
+            timeout=self.timeout,
+            **json,
         )
 
         # Operations marked with an empty security requirement in the OpenAPI
@@ -198,6 +203,7 @@ class BaseClient:
                     method=op["verb"].upper(),
                     url=url,
                     params=query_params,
+                    timeout=self.timeout,
                     **json,
                 )
             finally:
@@ -324,6 +330,11 @@ def _client_docstring(api_spec):
         secret (str): Exoscale API secret.
 
         url (str): Endpoint URL to use. Defaults to ``{default_server!r}``.
+
+        timeout (float or tuple): Timeout in seconds for each HTTP request
+        made by the client. Accepts the same values as the ``timeout``
+        parameter of ``requests.request()``. Defaults to ``None``, which
+        means no timeout.
 
         {dynamic_args}
 

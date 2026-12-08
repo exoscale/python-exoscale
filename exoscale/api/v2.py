@@ -50,6 +50,7 @@ import json
 import time
 from pathlib import Path
 
+import requests
 from exoscale_auth import ExoscaleV2Auth
 
 from .generator import (
@@ -97,8 +98,8 @@ with open(Path(__file__).parent.parent / "openapi.json", "r") as f:
 
 
 class Client(BaseClient):
-    def __init__(self, key, secret, *args, url=None, **kwargs):
-        super().__init__(*args, url=url, **kwargs)
+    def __init__(self, key, secret, *args, url=None, timeout=None, **kwargs):
+        super().__init__(*args, url=url, timeout=timeout, **kwargs)
         self.WAIT_ABORT_ERRORS_COUNT = 5
 
         client = self.client_class()
@@ -116,11 +117,23 @@ class Client(BaseClient):
         """
         Wait for completion of an asynchronous operation.
 
+        The operation is polled until it reaches a terminal state.
+        Transient polling failures - HTTP 5xx responses and request-level
+        errors such as timeouts or connection failures - are retried,
+        and polling aborts after
+        ``self.WAIT_ABORT_ERRORS_COUNT`` consecutive failures.
+
         Args:
             operation_id (str)
             max_wait_time (int): When set, stop waiting after this time in
               seconds. Defaults to ``None``, which waits until operation
               completion.
+
+        Raises:
+            ExoscaleAPIServerException: If the operation fails or times
+              out, or if polling fails too many times in a row.
+            ExoscaleAPIClientException: If ``max_wait_time`` is reached
+              while the operation is still pending.
 
         Returns:
             {ret}
@@ -137,6 +150,17 @@ class Client(BaseClient):
                     raise ExoscaleAPIServerException(
                         "Server error while polling operation"
                     ) from e
+                _sleep(start_time)
+                continue
+            except requests.exceptions.RequestException as e:
+                subsequent_errors += 1
+                if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
+                    message = (
+                        "Request timeout while polling operation"
+                        if isinstance(e, requests.exceptions.Timeout)
+                        else "Request error while polling operation"
+                    )
+                    raise ExoscaleAPIServerException(message) from e
                 _sleep(start_time)
                 continue
             state = result["state"]

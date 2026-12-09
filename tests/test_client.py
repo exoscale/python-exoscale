@@ -76,6 +76,134 @@ def test_client_error_handling(requests_mock):
         )
 
 
+def _authenticity(request):
+    return request.headers.get("Authorization") is not None
+
+
+def _expect_anonymous_retry(requests_mock, status):
+    """Operations marked with an empty security requirement in the OpenAPI
+    spec are signed like any other request and, when the API rejects the
+    credentials (HTTP 401 or 403), are retried once without them."""
+    client = Client(key="EXOtest", secret="sdsd")
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        [
+            {"status_code": status, "text": '{"message":"forbidden"}'},
+            {"status_code": 200, "text": '{"zones": [{"name": "ch-gva-2"}]}'},
+        ],
+    )
+    assert client.list_zones() == {"zones": [{"name": "ch-gva-2"}]}
+    assert len(requests_mock.request_history) == 2
+    assert _authenticity(requests_mock.request_history[0])
+    assert not _authenticity(requests_mock.request_history[1])
+
+
+def test_anonymous_operation_retries_unsigned_on_unauthorized(requests_mock):
+    _expect_anonymous_retry(requests_mock, 401)
+
+
+def test_anonymous_operation_retries_unsigned_on_forbidden(requests_mock):
+    _expect_anonymous_retry(requests_mock, 403)
+
+
+def test_anonymous_retry_uses_a_fresh_unsigned_client(requests_mock):
+    """The unsigned retry must not reuse the signed session: a fresh
+    client is built from client_class, used once and closed, while the
+    signed session keeps its credentials."""
+    client = Client(key="EXOtest", secret="sdsd")
+    created, closed = [], []
+    base = type(client).client_class
+
+    class TrackingSession(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+        def close(self):
+            closed.append(self)
+            super().close()
+
+    client.client_class = TrackingSession
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        [
+            {"status_code": 401, "text": '{"message":"unauthorized"}'},
+            {"status_code": 200, "text": '{"zones": [{"name": "ch-gva-2"}]}'},
+        ],
+    )
+    assert client.list_zones() == {"zones": [{"name": "ch-gva-2"}]}
+    assert len(created) == 1
+    assert created[0] is not client.http_client
+    assert _authenticity(requests_mock.request_history[0])
+    assert not _authenticity(requests_mock.request_history[1])
+    assert closed == created
+    assert client.http_client.auth is not None
+
+
+def test_anonymous_operation_does_not_retry_on_other_errors(requests_mock):
+    client = Client(key="EXOtest", secret="sdsd")
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        status_code=500,
+        text='{"message":"internal error"}',
+    )
+    try:
+        client.list_zones()
+    except ExoscaleAPIServerException:
+        pass
+    else:
+        raise AssertionError("exception not raised")
+    assert len(requests_mock.request_history) == 1
+
+
+def test_anonymous_operation_does_not_retry_when_signed_succeeds(
+    requests_mock,
+):
+    client = Client(key="EXOtest", secret="sdsd")
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        status_code=200,
+        text='{"zones": [{"name": "ch-gva-2"}]}',
+    )
+    assert client.list_zones() == {"zones": [{"name": "ch-gva-2"}]}
+    assert len(requests_mock.request_history) == 1
+    assert _authenticity(requests_mock.request_history[0])
+
+
+def test_anonymous_operation_raises_when_retry_is_rejected(requests_mock):
+    client = Client(key="EXOtest", secret="sdsd")
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        [{"status_code": 403, "text": '{"message":"forbidden"}'}] * 2,
+    )
+    try:
+        client.list_zones()
+    except ExoscaleAPIAuthException as e:
+        assert "Authentication error 403" in str(e)
+    else:
+        raise AssertionError("exception not raised")
+    assert len(requests_mock.request_history) == 2
+    assert not _authenticity(requests_mock.request_history[1])
+
+
+def test_non_anonymous_operation_does_not_retry_on_credentials_rejected(
+    requests_mock,
+):
+    client = Client(key="EXOtest", secret="sdsd")
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/instance/85664334-0fd5-47bd-94a1-b4f40b1d2eb7",
+        [{"status_code": 403, "text": '{"message":"forbidden"}'}] * 2,
+    )
+    try:
+        client.get_instance(id="85664334-0fd5-47bd-94a1-b4f40b1d2eb7")
+    except ExoscaleAPIAuthException:
+        pass
+    else:
+        raise AssertionError("exception not raised")
+    assert len(requests_mock.request_history) == 1
+    assert _authenticity(requests_mock.request_history[0])
+
+
 def test_wait_interval():
     assert _poll_interval(25) == 3
     assert 3 < _poll_interval(33) < 4

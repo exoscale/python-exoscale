@@ -50,7 +50,6 @@ import json
 import time
 from pathlib import Path
 
-import requests
 from exoscale_auth import ExoscaleV2Auth
 
 from .generator import (
@@ -102,7 +101,7 @@ class Client(BaseClient):
         super().__init__(*args, url=url, **kwargs)
         self.WAIT_ABORT_ERRORS_COUNT = 5
 
-        client = requests.Session()
+        client = self.client_class()
         client.auth = ExoscaleV2Auth(key, secret)
         self.http_client = client
         self.key = key

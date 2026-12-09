@@ -123,6 +123,7 @@ def _return_docstring(api_spec, operation):
 class BaseClient:
     _api_spec = None
     _by_operation = None
+    client_class = requests.Session
 
     def __init__(self, url=None, **kwargs):
         if url is None:
@@ -146,7 +147,7 @@ class BaseClient:
         else:
             self.endpoint = url
 
-        self.http_client = requests.Session()
+        self.http_client = self.client_class()
 
     def __repr__(self):
         return f"<Client endpoint={self.endpoint}>"
@@ -179,17 +180,28 @@ class BaseClient:
             # TODO validate
             json["json"] = body
 
-        # list-zones returns public data but the server enforces IAM role policies
-        # on authenticated requests — restricted keys (e.g. DBaaS-only) get 403.
-        # Send the request without credentials so it always succeeds.
-        if operation_id == "list-zones":
-            response = requests.request(
-                method=op["verb"].upper(), url=url, params=query_params, **json
-            )
-        else:
-            response = self.http_client.request(
-                method=op["verb"].upper(), url=url, params=query_params, **json
-            )
+        response = self.http_client.request(
+            method=op["verb"].upper(), url=url, params=query_params, **json
+        )
+
+        # Operations marked with an empty security requirement in the OpenAPI
+        # spec are also available without credentials: when the API rejects
+        # the credentials (HTTP 401 or 403), retry the request once without
+        # them.
+        if op["operation"].get("security") == [] and response.status_code in (
+            401,
+            403,
+        ):
+            anonymous_client = self.client_class()
+            try:
+                response = anonymous_client.request(
+                    method=op["verb"].upper(),
+                    url=url,
+                    params=query_params,
+                    **json,
+                )
+            finally:
+                anonymous_client.close()
 
         # Error handling
         if response.status_code == 403:

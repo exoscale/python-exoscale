@@ -122,7 +122,9 @@ def test_anonymous_operation_does_not_retry_on_other_errors(requests_mock):
     assert len(requests_mock.request_history) == 1
 
 
-def test_anonymous_operation_does_not_retry_when_signed_succeeds(requests_mock):
+def test_anonymous_operation_does_not_retry_when_signed_succeeds(
+    requests_mock,
+):
     client = Client(key="EXOtest", secret="sdsd")
     requests_mock.get(
         "https://api-ch-gva-2.exoscale.com/v2/zone",

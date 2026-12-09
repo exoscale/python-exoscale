@@ -123,6 +123,7 @@ def _return_docstring(api_spec, operation):
 class BaseClient:
     _api_spec = None
     _by_operation = None
+    client_class = requests.Session
 
     def __init__(self, url=None, **kwargs):
         if url is None:
@@ -146,7 +147,7 @@ class BaseClient:
         else:
             self.endpoint = url
 
-        self.http_client = requests.Session()
+        self.http_client = self.client_class()
 
     def __repr__(self):
         return f"<Client endpoint={self.endpoint}>"
@@ -191,9 +192,16 @@ class BaseClient:
             401,
             403,
         ):
-            response = requests.request(
-                method=op["verb"].upper(), url=url, params=query_params, **json
-            )
+            anonymous_client = self.client_class()
+            try:
+                response = anonymous_client.request(
+                    method=op["verb"].upper(),
+                    url=url,
+                    params=query_params,
+                    **json,
+                )
+            finally:
+                anonymous_client.close()
 
         # Error handling
         if response.status_code == 403:

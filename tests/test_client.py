@@ -106,6 +106,40 @@ def test_anonymous_operation_retries_unsigned_on_forbidden(requests_mock):
     _expect_anonymous_retry(requests_mock, 403)
 
 
+def test_anonymous_retry_uses_a_fresh_unsigned_client(requests_mock):
+    """The unsigned retry must not reuse the signed session: a fresh
+    client is built from client_class, used once and closed, while the
+    signed session keeps its credentials."""
+    client = Client(key="EXOtest", secret="sdsd")
+    created, closed = [], []
+    base = type(client).client_class
+
+    class TrackingSession(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            created.append(self)
+
+        def close(self):
+            closed.append(self)
+            super().close()
+
+    client.client_class = TrackingSession
+    requests_mock.get(
+        "https://api-ch-gva-2.exoscale.com/v2/zone",
+        [
+            {"status_code": 401, "text": '{"message":"unauthorized"}'},
+            {"status_code": 200, "text": '{"zones": [{"name": "ch-gva-2"}]}'},
+        ],
+    )
+    assert client.list_zones() == {"zones": [{"name": "ch-gva-2"}]}
+    assert len(created) == 1
+    assert created[0] is not client.http_client
+    assert _authenticity(requests_mock.request_history[0])
+    assert not _authenticity(requests_mock.request_history[1])
+    assert closed == created
+    assert client.http_client.auth is not None
+
+
 def test_anonymous_operation_does_not_retry_on_other_errors(requests_mock):
     client = Client(key="EXOtest", secret="sdsd")
     requests_mock.get(

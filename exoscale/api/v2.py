@@ -92,6 +92,15 @@ def _sleep(start_time):
     return time.sleep(interval)
 
 
+def _check_max_wait_time(start_time, max_wait_time):
+    """
+    Raise an exception if the wait run time exceeds max_wait_time.
+    """
+    run_time = _time() - start_time
+    if max_wait_time is not None and run_time > max_wait_time:
+        raise ExoscaleAPIClientException("Operation max wait time reached")
+
+
 with open(Path(__file__).parent.parent / "openapi.json", "r") as f:
     api_spec = json.load(f)
     BaseClient = create_client_class(api_spec)
@@ -122,6 +131,8 @@ class Client(BaseClient):
         errors such as timeouts or connection failures - are retried,
         and polling aborts after
         ``self.WAIT_ABORT_ERRORS_COUNT`` consecutive failures.
+        ``max_wait_time`` is enforced as a wall-clock cap throughout,
+        including while retrying transient failures.
 
         Args:
             operation_id (str)
@@ -132,8 +143,7 @@ class Client(BaseClient):
         Raises:
             ExoscaleAPIServerException: If the operation fails or times
               out, or if polling fails too many times in a row.
-            ExoscaleAPIClientException: If ``max_wait_time`` is reached
-              while the operation is still pending.
+            ExoscaleAPIClientException: If ``max_wait_time`` is exceeded.
 
         Returns:
             {ret}
@@ -146,6 +156,7 @@ class Client(BaseClient):
                 subsequent_errors = 0
             except ExoscaleAPIServerException as e:
                 subsequent_errors += 1
+                _check_max_wait_time(start_time, max_wait_time)
                 if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
                     raise ExoscaleAPIServerException(
                         "Server error while polling operation"
@@ -154,6 +165,7 @@ class Client(BaseClient):
                 continue
             except requests.exceptions.RequestException as e:
                 subsequent_errors += 1
+                _check_max_wait_time(start_time, max_wait_time)
                 if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
                     message = (
                         "Request timeout while polling operation"
@@ -171,11 +183,7 @@ class Client(BaseClient):
                     f"Operation error: {state}, {result['reason']}"
                 )
             elif state == "pending":
-                run_time = _time() - start_time
-                if max_wait_time is not None and run_time > max_wait_time:
-                    raise ExoscaleAPIClientException(
-                        "Operation max wait time reached"
-                    )
+                _check_max_wait_time(start_time, max_wait_time)
                 _sleep(start_time)
             else:
                 raise ExoscaleAPIServerException(

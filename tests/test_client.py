@@ -354,6 +354,11 @@ def test_wait_time_poll_errors(requests_mock):
             "exoscale.api.v2._time",
             side_effect=[
                 0,  # start of poll
+                1,  # after 1st poll error
+                2,  # after 2nd poll error
+                3,  # after 3rd poll error
+                4,  # after 4th poll error
+                5,  # after 5th poll error
             ],
         ) as time,
         patch("exoscale.api.v2._sleep") as sleep,
@@ -365,8 +370,56 @@ def test_wait_time_poll_errors(requests_mock):
             pass
         else:
             raise AssertionError("Exception not raised")
-        assert len(time.call_args_list) == 1
+        assert len(time.call_args_list) == 6
         assert len(sleep.call_args_list) == 4
+
+
+def test_wait_time_enforced_during_server_errors():
+    get_operation = MagicMock(
+        side_effect=ExoscaleAPIServerException("Server error 503: boom")
+    )
+    with (
+        patch("exoscale.api.v2.Client.get_operation", get_operation),
+        patch("exoscale.api.v2._time", side_effect=[0, 5, 12]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(
+                operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7",
+                max_wait_time=10,
+            )
+        except ExoscaleAPIClientException as e:
+            assert "Operation max wait time reached" in str(e)
+        else:
+            raise AssertionError("Exception not raised")
+        # aborted by the wall-clock cap, not the 5-error threshold
+        assert get_operation.call_count == 2
+        assert len(sleep.call_args_list) == 1
+
+
+def test_wait_time_enforced_during_request_errors():
+    get_operation = MagicMock(
+        side_effect=requests.exceptions.ReadTimeout("timed out")
+    )
+    with (
+        patch("exoscale.api.v2.Client.get_operation", get_operation),
+        patch("exoscale.api.v2._time", side_effect=[0, 5, 12]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(
+                operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7",
+                max_wait_time=10,
+            )
+        except ExoscaleAPIClientException as e:
+            assert "Operation max wait time reached" in str(e)
+        else:
+            raise AssertionError("Exception not raised")
+        # aborted by the wall-clock cap, not the 5-error threshold
+        assert get_operation.call_count == 2
+        assert len(sleep.call_args_list) == 1
 
 
 def test_wait_time_request_timeout():
@@ -377,7 +430,7 @@ def test_wait_time_request_timeout():
                 side_effect=requests.exceptions.ReadTimeout("timed out")
             ),
         ),
-        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._time", side_effect=[0, 1, 2, 3, 4, 5]),
         patch("exoscale.api.v2._sleep") as sleep,
     ):
         client = Client(key="EXOtest", secret="sdsd")
@@ -398,7 +451,7 @@ def test_wait_time_request_error():
                 side_effect=requests.exceptions.ConnectionError("conn fail")
             ),
         ),
-        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._time", side_effect=[0, 1, 2, 3, 4, 5]),
         patch("exoscale.api.v2._sleep") as sleep,
     ):
         client = Client(key="EXOtest", secret="sdsd")
@@ -427,7 +480,7 @@ def test_wait_time_mixed_poll_errors_share_counter():
                 ]
             ),
         ),
-        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._time", side_effect=[0, 1, 2, 3, 4, 5]),
         patch("exoscale.api.v2._sleep") as sleep,
     ):
         client = Client(key="EXOtest", secret="sdsd")
@@ -463,7 +516,7 @@ def test_wait_recovers_from_transient_request_errors():
                 ]
             ),
         ),
-        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._time", side_effect=[0, 1, 2]),
         patch("exoscale.api.v2._sleep") as sleep,
     ):
         client = Client(key="EXOtest", secret="sdsd")

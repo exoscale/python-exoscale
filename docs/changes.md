@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.6 (2026-12-09)
+
+**Fixes**
+
+* Operations declared with an empty security requirement (`security: []`) in
+  the OpenAPI spec are now retried without credentials on HTTP 401/403. This
+  replaces the previous `list-zones`-specific workaround and fixes such calls
+  for keys restricted by IAM role policies.
+
 ## 0.16.5 (2026-11-20)
 
 **Fixes**

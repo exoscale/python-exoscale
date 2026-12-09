@@ -133,6 +133,8 @@ class Client(BaseClient):
         ``self.WAIT_ABORT_ERRORS_COUNT`` consecutive failures.
         ``max_wait_time`` is enforced as a wall-clock cap throughout,
         including while retrying transient failures.
+        Non-transient request errors (e.g. a malformed endpoint URL)
+        propagate immediately without retry.
 
         Args:
             operation_id (str)
@@ -163,14 +165,17 @@ class Client(BaseClient):
                     ) from e
                 _sleep(start_time)
                 continue
-            except requests.exceptions.RequestException as e:
+            except (
+                requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError,
+            ) as e:
                 subsequent_errors += 1
                 _check_max_wait_time(start_time, max_wait_time)
                 if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
                     message = (
                         "Request timeout while polling operation"
                         if isinstance(e, requests.exceptions.Timeout)
-                        else "Request error while polling operation"
+                        else "Connection error while polling operation"
                     )
                     raise ExoscaleAPIServerException(message) from e
                 _sleep(start_time)

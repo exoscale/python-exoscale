@@ -458,10 +458,34 @@ def test_wait_time_request_error():
         try:
             client.wait(operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7")
         except ExoscaleAPIServerException as e:
-            assert "Request error while polling operation" in str(e)
+            assert "Connection error while polling operation" in str(e)
         else:
             raise AssertionError("Exception not raised")
         assert len(sleep.call_args_list) == 4
+
+
+def test_wait_propagates_non_transient_request_error():
+    # A malformed endpoint URL raises MissingSchema, a deterministic
+    # client error: it must propagate immediately, not be retried.
+    get_operation = MagicMock(
+        side_effect=requests.exceptions.MissingSchema(
+            "Invalid URL 'localhost:8000/v2/operation/x': No scheme supplied."
+        )
+    )
+    with (
+        patch("exoscale.api.v2.Client.get_operation", get_operation),
+        patch("exoscale.api.v2._time", side_effect=[0]),
+        patch("exoscale.api.v2._sleep") as sleep,
+    ):
+        client = Client(key="EXOtest", secret="sdsd")
+        try:
+            client.wait(operation_id="e2047130-b86e-11ef-83b3-0d8312b2c2d7")
+        except requests.exceptions.MissingSchema:
+            pass
+        else:
+            raise AssertionError("Exception not raised")
+        assert get_operation.call_count == 1
+        assert len(sleep.call_args_list) == 0
 
 
 def test_wait_time_mixed_poll_errors_share_counter():

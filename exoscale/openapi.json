@@ -16769,6 +16769,10 @@
                     "type": "boolean",
                     "description": "Service is protected against termination and powering off"
                   },
+                  "version": {
+                    "type": "string",
+                    "description": "Grafana major version"
+                  },
                   "grafana-settings": {
                     "$ref": "#/components/schemas/json-schema-grafana",
                     "description": "Grafana specific settings"
@@ -16862,6 +16866,10 @@
                   "termination-protection": {
                     "type": "boolean",
                     "description": "Service is protected against termination and powering off"
+                  },
+                  "version": {
+                    "$ref": "#/components/schemas/dbaas-grafana-target-versions",
+                    "description": "Grafana major version"
                   },
                   "fork-from-service": {
                     "$ref": "#/components/schemas/dbaas-service-name",
@@ -23560,6 +23568,14 @@
           }
         },
         "description": "Opensearch User secrets"
+      },
+      "dbaas-grafana-target-versions": {
+        "type": "string",
+        "enum": [
+          "11",
+          "12",
+          "13"
+        ]
       },
       "access-key-resource": {
         "type": "object",

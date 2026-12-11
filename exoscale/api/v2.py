@@ -131,8 +131,8 @@ class Client(BaseClient):
         errors such as timeouts or connection failures - are retried,
         and polling aborts after
         ``self.WAIT_ABORT_ERRORS_COUNT`` consecutive failures.
-        ``max_wait_time`` is enforced as a wall-clock cap throughout,
-        including while retrying transient failures.
+        ``max_wait_time`` limits the total time spent waiting
+        on operation completion, even while retrying transient poll failures.
         Non-transient request errors (e.g. a malformed endpoint URL)
         propagate immediately without retry.
 

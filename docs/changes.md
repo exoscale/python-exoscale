@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.7 (2026-12-11)
+
+**Features**
+
+* `Client` accepts a `timeout` parameter to configure request timeouts
+  (seconds, or a `(connect, read)` tuple). It defaults to no timeout.
+
+**Fixes**
+
+* `Client.wait()` now retries request timeouts and connection errors alongside
+  HTTP 5xx failures, aborting after repeated failures.
+* `max_wait_time` is now checked during retries too, though in-flight requests
+  and polling sleeps can exceed it.
+
 ## 0.16.6 (2026-12-09)
 
 **Fixes**

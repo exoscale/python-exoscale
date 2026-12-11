@@ -50,6 +50,7 @@ import json
 import time
 from pathlib import Path
 
+import requests
 from exoscale_auth import ExoscaleV2Auth
 
 from .generator import (
@@ -91,14 +92,23 @@ def _sleep(start_time):
     return time.sleep(interval)
 
 
+def _check_max_wait_time(start_time, max_wait_time):
+    """
+    Raise an exception if the wait run time exceeds max_wait_time.
+    """
+    run_time = _time() - start_time
+    if max_wait_time is not None and run_time > max_wait_time:
+        raise ExoscaleAPIClientException("Operation max wait time reached")
+
+
 with open(Path(__file__).parent.parent / "openapi.json", "r") as f:
     api_spec = json.load(f)
     BaseClient = create_client_class(api_spec)
 
 
 class Client(BaseClient):
-    def __init__(self, key, secret, *args, url=None, **kwargs):
-        super().__init__(*args, url=url, **kwargs)
+    def __init__(self, key, secret, *args, url=None, timeout=None, **kwargs):
+        super().__init__(*args, url=url, timeout=timeout, **kwargs)
         self.WAIT_ABORT_ERRORS_COUNT = 5
 
         client = self.client_class()
@@ -116,11 +126,26 @@ class Client(BaseClient):
         """
         Wait for completion of an asynchronous operation.
 
+        The operation is polled until it reaches a terminal state.
+        Transient polling failures - HTTP 5xx responses and request-level
+        errors such as timeouts or connection failures - are retried,
+        and polling aborts after
+        ``self.WAIT_ABORT_ERRORS_COUNT`` consecutive failures.
+        ``max_wait_time`` limits the total time spent waiting
+        on operation completion, even while retrying transient poll failures.
+        Non-transient request errors (e.g. a malformed endpoint URL)
+        propagate immediately without retry.
+
         Args:
             operation_id (str)
             max_wait_time (int): When set, stop waiting after this time in
               seconds. Defaults to ``None``, which waits until operation
               completion.
+
+        Raises:
+            ExoscaleAPIServerException: If the operation fails or times
+              out, or if polling fails too many times in a row.
+            ExoscaleAPIClientException: If ``max_wait_time`` is exceeded.
 
         Returns:
             {ret}
@@ -133,10 +158,26 @@ class Client(BaseClient):
                 subsequent_errors = 0
             except ExoscaleAPIServerException as e:
                 subsequent_errors += 1
+                _check_max_wait_time(start_time, max_wait_time)
                 if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
                     raise ExoscaleAPIServerException(
                         "Server error while polling operation"
                     ) from e
+                _sleep(start_time)
+                continue
+            except (
+                requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError,
+            ) as e:
+                subsequent_errors += 1
+                _check_max_wait_time(start_time, max_wait_time)
+                if subsequent_errors >= self.WAIT_ABORT_ERRORS_COUNT:
+                    message = (
+                        "Request timeout while polling operation"
+                        if isinstance(e, requests.exceptions.Timeout)
+                        else "Connection error while polling operation"
+                    )
+                    raise ExoscaleAPIServerException(message) from e
                 _sleep(start_time)
                 continue
             state = result["state"]
@@ -147,11 +188,7 @@ class Client(BaseClient):
                     f"Operation error: {state}, {result['reason']}"
                 )
             elif state == "pending":
-                run_time = _time() - start_time
-                if max_wait_time is not None and run_time > max_wait_time:
-                    raise ExoscaleAPIClientException(
-                        "Operation max wait time reached"
-                    )
+                _check_max_wait_time(start_time, max_wait_time)
                 _sleep(start_time)
             else:
                 raise ExoscaleAPIServerException(

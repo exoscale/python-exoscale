@@ -1979,6 +1979,10 @@
                     "type": "string",
                     "maxLength": 255,
                     "description": "Security Group description"
+                  },
+                  "labels": {
+                    "$ref": "#/components/schemas/labels",
+                    "description": "Resource labels"
                   }
                 },
                 "required": [
@@ -2026,6 +2030,20 @@
                 "public"
               ]
             }
+          },
+          {
+            "in": "query",
+            "required": false,
+            "name": "labels",
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 255
+              },
+              "description": "Labels to filter on, sent as deepObject `labels[<key>]=<value>` query parameters (e.g. `labels[env]=prod`); each key and value is at most 255 characters"
+            },
+            "style": "deepObject"
           }
         ],
         "summary": "List Security Groups.",
@@ -6899,6 +6917,10 @@
                     "type": "string",
                     "maxLength": 255,
                     "description": "Security Group description"
+                  },
+                  "labels": {
+                    "$ref": "#/components/schemas/labels",
+                    "description": "Resource labels"
                   }
                 }
               }
@@ -19636,7 +19658,23 @@
             "required": false,
             "name": "labels",
             "schema": {
-              "type": "string"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([^\\s=]{1,255}=[^\\s=]{1,255})( [^\\s=]{1,255}=[^\\s=]{1,255})*$",
+                  "example": "env=prod team=sre",
+                  "description": "Legacy filter: a space-separated list of `key=value` pairs, e.g. `env=prod team=sre`."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "description": "Filter sent as `labels[<key>]=<value>` query parameters (e.g. `labels[env]=prod`)."
+                }
+              ],
+              "description": "Labels to filter on, either as a legacy space-separated `key=value` string (`labels=env=prod team=sre`) or as deepObject `labels[<key>]=<value>` query parameters; each key and value is at most 255 characters, malformed entries are rejected"
             }
           }
         ],
@@ -31925,6 +31963,10 @@
             "uniqueItems": true,
             "writeOnly": true,
             "description": "Security Group rules"
+          },
+          "labels": {
+            "$ref": "#/components/schemas/labels",
+            "description": "Resource labels"
           }
         },
         "description": "Security Group"

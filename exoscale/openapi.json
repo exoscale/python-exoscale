@@ -21499,7 +21499,8 @@
             "type": "string",
             "format": "byte",
             "nullable": true,
-            "description": "Base64-encoded Additional Authenticated Data binding key generation parameters securely to operational scope."
+            "maxLength": 8192,
+            "description": "Base64-encoded Additional Authenticated Data binding key generation parameters securely to operational scope (up to 6144 decoded bytes)."
           }
         }
       },
@@ -28675,7 +28676,8 @@
             "type": "string",
             "format": "byte",
             "nullable": true,
-            "description": "Base64-encoded bytes to be used as the Additional Authenticated Data (AAD) for encryption integrity."
+            "maxLength": 8192,
+            "description": "Base64-encoded bytes to be used as the Additional Authenticated Data (AAD) for encryption integrity (up to 6144 decoded bytes)."
           },
           "encryption-algorithm": {
             "type": "string",
@@ -30223,7 +30225,9 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "A human-readable display name uniquely identifying the KMS key within the tenant space."
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "A human-readable display name uniquely identifying the KMS key within the tenant space (1 to 256 characters)."
           },
           "description": {
             "type": "string",
@@ -35967,7 +35971,8 @@
               "encryption-context": {
                 "type": "string",
                 "format": "byte",
-                "description": "Optional new Base64-encoded encryption context to apply under the target destination envelope.",
+                "maxLength": 8192,
+                "description": "Optional new Base64-encoded encryption context to apply under the target destination envelope (up to 6144 decoded bytes).",
                 "nullable": true
               },
               "encryption-algorithm": {

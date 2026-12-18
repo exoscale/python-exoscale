@@ -60,12 +60,21 @@ def _resolve_type(t):
     return t
 
 
-def _schema_type(schema):
+def _schema_type(api_spec, schema):
+    if "$ref" in schema:
+        return _schema_type(api_spec, _get_ref(api_spec, schema["$ref"]))
     # oneOf/anyOf schemas (e.g. list-instances `labels`) have no top-level type
-    variants = schema.get("oneOf") or schema.get("anyOf") or [schema]
-    return " | ".join(
-        _type_translations[_resolve_type(v["type"])] for v in variants
-    )
+    if variants := schema.get("oneOf") or schema.get("anyOf"):
+        types = (
+            _schema_type(api_spec, v)
+            for v in variants
+            if v.get("type") != "null"  # nullable, like _resolve_type
+        )
+        return " | ".join(dict.fromkeys(types))
+    # allOf members all describe the same value, the first one is enough
+    if members := schema.get("allOf"):
+        return _schema_type(api_spec, members[0])
+    return _type_translations.get(_resolve_type(schema.get("type")), "Any")
 
 
 def _status_code_docstring(api_spec, operation, status_code):
@@ -81,7 +90,7 @@ def _status_code_docstring(api_spec, operation, status_code):
         ref = _get_ref(api_spec, return_schema["$ref"])
         if (
             "properties" in ref
-            and ref["type"] == "object"
+            and ref.get("type") == "object"
             and "description" in ref
         ):
             body = {}
@@ -91,7 +100,7 @@ def _status_code_docstring(api_spec, operation, status_code):
                     item = _ref
                 else:
                     item = prop
-                typ = _type_translations[_resolve_type(item["type"])]
+                typ = _schema_type(api_spec, item)
                 desc = prop.get("description")
                 if "enum" in item:
                     choices = "``, ``".join(map(repr, item["enum"]))
@@ -108,11 +117,11 @@ def _status_code_docstring(api_spec, operation, status_code):
                 + "\n\n          * ".join([""] + list(body.values()))
             )
         elif "description" in ref:
-            doc = f"{_type_translations[_resolve_type(ref['type'])]}: {ref['description']}."
+            doc = f"{_schema_type(api_spec, ref)}: {ref['description']}."
         else:
-            doc = _type_translations[_resolve_type(ref["type"])]
+            doc = _schema_type(api_spec, ref)
     else:
-        doc = _type_translations[_resolve_type(return_schema["type"])]
+        doc = _schema_type(api_spec, return_schema)
     return doc
 
 
@@ -262,11 +271,7 @@ def _create_operation_call(
     normalized_names = {}
     for param in operation.get("parameters", []):
         name = param["name"]
-        if "$ref" in param["schema"]:
-            ref = _get_ref(api_spec, param["schema"]["$ref"])
-            typ = _type_translations[_resolve_type(ref["type"])]
-        else:
-            typ = _schema_type(param["schema"])
+        typ = _schema_type(api_spec, param["schema"])
         normalized_name = name.replace("-", "_")
         normalized_names[normalized_name] = name
         parameters[normalized_name] = f"{normalized_name} ({typ})."
@@ -287,7 +292,7 @@ def _create_operation_call(
                 item = ref
             else:
                 item = prop
-            typ = _type_translations[_resolve_type(item["type"])]
+            typ = _schema_type(api_spec, item)
             desc = prop.get("description") or item.get("description")
             if "enum" in item:
                 choices = "``, ``".join(map(repr, item["enum"]))

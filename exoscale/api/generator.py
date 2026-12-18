@@ -60,6 +60,14 @@ def _resolve_type(t):
     return t
 
 
+def _schema_type(schema):
+    # oneOf/anyOf schemas (e.g. list-instances `labels`) have no top-level type
+    variants = schema.get("oneOf") or schema.get("anyOf") or [schema]
+    return " | ".join(
+        _type_translations[_resolve_type(v["type"])] for v in variants
+    )
+
+
 def _status_code_docstring(api_spec, operation, status_code):
     response = operation["responses"][status_code]
     # A bodyless response -- a 204, typically -- documents no content, and
@@ -169,6 +177,10 @@ class BaseClient:
                 value = parameters[name]
                 if param["in"] == "path":
                     path_params[name] = value
+                elif param["in"] == "query" and isinstance(value, dict):
+                    # deepObject style: labels={"env": "prod"} -> labels[env]=prod
+                    for k, v in value.items():
+                        query_params[f"{name}[{k}]"] = v
                 elif param["in"] == "query":
                     query_params[name] = value
 
@@ -254,7 +266,7 @@ def _create_operation_call(
             ref = _get_ref(api_spec, param["schema"]["$ref"])
             typ = _type_translations[_resolve_type(ref["type"])]
         else:
-            typ = _type_translations[_resolve_type(param["schema"]["type"])]
+            typ = _schema_type(param["schema"])
         normalized_name = name.replace("-", "_")
         normalized_names[normalized_name] = name
         parameters[normalized_name] = f"{normalized_name} ({typ})."

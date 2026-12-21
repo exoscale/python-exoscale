@@ -24,10 +24,12 @@ uv run pytest -x -s -vvv
 
 ## Releasing
 
-* Add changes to the changelog in `docs/changes.rst`
+Publishing runs automatically after the package build and validation succeed.
+The PyPI trusted publisher for this workflow must not require a GitHub environment.
+
+* Add changes to the changelog in `docs/changes.md`
 * Bump version in `exoscale/__init__.py`
 * Commit and tag with `v{version}`
 * Wait for the [package
   workflow](https://github.com/exoscale/python-exoscale/actions/workflows/pypi-package.yaml)
-  to complete its first step
-* Review the release artifacts and approve
+  to finish publishing the package

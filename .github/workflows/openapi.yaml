@@ -22,6 +22,8 @@ jobs:
 
           curl https://partner-api.exoscale.com/v1.alpha/openapi.json | ./.sort-enums.py | jq > exoscale/partner-api.json
       - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: latest-known
       - name: Check the client still builds with the new spec
         run: uv run pytest
       - name: Commit and push if changed

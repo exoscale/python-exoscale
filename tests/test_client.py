@@ -578,9 +578,9 @@ def test_wait_time_failure(requests_mock):
         assert len(sleep.call_args_list) == 2
 
 
-def test_list_instances_labels_oneof():
+def test_list_instances_labels():
     client = Client(key="EXOtest", secret="sdsd")
-    assert "labels (str | dict)" in client.list_instances.__doc__
+    assert "labels (dict)" in client.list_instances.__doc__
 
     response = MagicMock(status_code=200)
     response.json.return_value = {"instances": []}

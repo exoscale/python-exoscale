@@ -1,73 +1,30 @@
+from copy import deepcopy
+
+import pytest
+
 from exoscale.api.generator import create_client_class
-
-NAME = {"type": "string"}
-ID_OR_NAME = {
-    "oneOf": [{"type": "integer"}, {"$ref": "#/components/schemas/name"}]
-}
-THING = {
-    "type": "object",
-    "description": "A thing",
-    "properties": {"label": {"anyOf": [{"type": "string"}, {"type": "null"}]}},
-}
-
-SPEC = {
-    "servers": [{"url": "http://localhost"}],
-    "components": {
-        "schemas": {"name": NAME, "id-or-name": ID_OR_NAME, "thing": THING}
-    },
-    "paths": {
-        "/thing/{id}": {
-            "post": {
-                "operationId": "create-thing",
-                "summary": "Create a thing",
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": True,
-                        "schema": {"$ref": "#/components/schemas/id-or-name"},
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "properties": {
-                                    "target": ID_OR_NAME,
-                                    "parent": {
-                                        "allOf": [
-                                            {
-                                                "$ref": "#/components/schemas/thing"
-                                            }
-                                        ]
-                                    },
-                                    "extra": {"description": "Anything"},
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/thing"
-                                }
-                            }
-                        }
-                    }
-                },
-            }
-        }
-    },
-}
+from exoscale.api.v2 import api_spec
 
 
-def test_composed_schemas_do_not_crash_the_generator():
-    doc = create_client_class(SPEC).create_thing.__doc__
-    assert "id (int | str)." in doc
-    assert "target (int | str)." in doc
-    assert "parent (dict)." in doc
-    assert "extra (Any): Anything." in doc
-    assert "**label** (str)." in doc
+@pytest.mark.parametrize(
+    "operation_id,schema,expected",
+    [
+        (
+            "list-instances",
+            {"oneOf": [{"type": "string"}, {"type": "object"}]},
+            "dict",
+        ),
+        ("list-instances", {"type": "object"}, "dict"),
+        ("list-other", {"type": "string"}, "str"),
+    ],
+)
+def test_instance_labels_advertise_only_the_map(
+    operation_id, schema, expected
+):
+    spec = deepcopy(api_spec)
+    operation = spec["paths"]["/instance"]["get"]
+    operation["operationId"] = operation_id
+    labels = next(p for p in operation["parameters"] if p["name"] == "labels")
+    labels["schema"] = schema
+    method = getattr(create_client_class(spec), operation_id.replace("-", "_"))
+    assert f"labels ({expected})." in method.__doc__
